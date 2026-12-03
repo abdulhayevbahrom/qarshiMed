@@ -10,6 +10,7 @@ const authorize = require("./middleware/authorize");
 const { createServer } = require("node:http");
 const path = require("node:path");
 const fs = require("node:fs");
+const corsOrigins = require("./config/corsOrigins");
 
 const soket = require("./socket");
 
@@ -25,7 +26,7 @@ app.use(express.json({ limit: "2mb" }));
 
 // CORS sozlamalari
 const corsOptions = {
-  origin: process.env.FRONTEND_ORIGIN || "http://localhost:3000",
+  origin: corsOrigins,
   methods: ["GET", "POST", "PUT", "DELETE", "PATCH"],
   credentials: true,
 };

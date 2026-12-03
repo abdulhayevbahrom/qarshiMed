@@ -1,9 +1,10 @@
 const { Server } = require("socket.io");
 const jwt = require("jsonwebtoken");
 const Admin = require("../model/adminModel");
+const corsOrigins = require("../config/corsOrigins");
 const io = (server) => {
   const socketServer = new Server(server, {
-    cors: { origin: process.env.FRONTEND_ORIGIN || "http://localhost:3000" },
+    cors: { origin: corsOrigins },
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH"],
     credentials: true,
   });
