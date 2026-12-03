@@ -41,8 +41,6 @@ class ExpensesController {
       filter.createdAt = { $gte: startDate, $lte: endDate };
 
       const expenses = await Expense.find(filter).sort({ createdAt: -1 });
-      if (!expenses.length)
-        return response.notFound(res, "Xarajatlar topilmadi");
       return response.success(res, "Xarajatlar ro'yxati", expenses);
     } catch (err) {
       return response.serverError(res, err.message, err);

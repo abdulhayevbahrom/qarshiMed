@@ -21,6 +21,11 @@ const storySchema = new Schema(
       type: Boolean,
       default: false,
     },
+    status: {
+      type: String,
+      enum: ["unconfirmed", "confirmed"],
+      default: "unconfirmed",
+    },
     payment_amount: {
       type: Number,
       // required: true,

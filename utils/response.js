@@ -23,6 +23,10 @@ class response {
     });
   }
 
+  badRequest(res, message = "Bad Request", data = null) {
+    return this.error(res, message, data);
+  }
+
   warning(res, message = "warning", data = null) {
     return res.status(400).json({
       state: false,

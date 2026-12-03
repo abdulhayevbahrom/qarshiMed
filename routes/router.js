@@ -1,16 +1,25 @@
 const router = require("express").Router();
 const multer = require("multer");
+const path = require("node:path");
+const { randomUUID } = require("node:crypto");
 
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    cb(null, "uploads/");
+    cb(null, path.join(__dirname, "..", "uploads"));
   },
   filename: function (req, file, cb) {
-    cb(null, req.params.id + "-" + Date.now() + "-" + file.originalname);
+    cb(null, req.params.id + "-" + randomUUID() + path.extname(file.originalname).toLowerCase());
   },
 });
 
-const upload = multer({ storage });
+const upload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024, files: 5 },
+  fileFilter: (req, file, cb) => {
+    const extensions = new Set([".pdf", ".png", ".jpg", ".jpeg", ".webp", ".docx", ".xlsx"]);
+    cb(null, extensions.has(path.extname(file.originalname).toLowerCase()));
+  },
+});
 
 // Controllers and Validations
 const adminController = require("../controller/adminController");
@@ -101,6 +110,7 @@ router.get(
  */
 router.post("/client/create", patientController.createPatient);
 router.get("/client/all", patientController.getPatients);
+router.get("/client/findByPhone/:phone", patientController.getPatientByPhone);
 router.get("/client/:id", patientController.getPatientById);
 router.put("/client/update/:id", patientController.updatePatient);
 router.put("/client/updateBmi/:id", patientController.updatePatientBmi);
@@ -117,9 +127,12 @@ router.get("/story/redirected", patientController.getRedirectPatients);
  * ============================
  */
 router.get("/story/all", storyController.getStory);
+router.delete("/patients/unconfirmed", storyController.deleteUnconfirmedAppointments);
 router.get("/story/patient/:id", storyController.getStoryByPatientId);
 router.get("/story/doctor/:id", storyController.getStoryByDoctorId);
 router.put("/story/update/:id", storyController.updateStory);
+router.delete("/story/delete/:id", storyController.deleteStory);
+router.patch("/story/updateServices/:id", storyController.updateStoryServices);
 router.get("/story/todays", storyController.getTodaysStory);
 router.get(
   "/story/patients-by-doctor/:doctorId",
@@ -159,6 +172,7 @@ router.post(
 );
 router.put("/clinic/update/:id", ClinicInfoController.updateClinicInfo);
 router.get("/clinic/info", ClinicInfoController.getClinicInfo);
+router.delete("/clinic/delete/:id", ClinicInfoController.deleteClinicInfo);
 
 /**
  * ============================

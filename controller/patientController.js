@@ -5,6 +5,16 @@ const adminDB = require("../model/adminModel");
 const expenseModel = require("../model/expenseModel");
 
 class PatientController {
+  async getPatientByPhone(req, res) {
+    try {
+      const phone = req.params.phone.replace(/\s/g, "");
+      const patient = await patientsDB.findOne({ phone });
+      if (!patient) return response.notFound(res, "Bemor topilmadi");
+      return response.success(res, "Bemor topildi", patient);
+    } catch (err) {
+      return response.serverError(res, err.message);
+    }
+  }
   // async createPatient(req, res) {
   //   let io = req.app.get("socket");
   //   try {
@@ -209,6 +219,7 @@ class PatientController {
             order_number: orderNumber,
             paymentType,
             payment_status: paymentStatus,
+            status: paymentStatus ? "confirmed" : "unconfirmed",
             payment_amount,
             services: services || [],
             description: description || "",
@@ -267,7 +278,6 @@ class PatientController {
   async getPatients(req, res) {
     try {
       const patients = await patientsDB.find().sort({ createdAt: -1 });
-      if (!patients.length) return response.notFound(res, "Bemorlar topilmadi");
       return response.success(res, "Success", patients);
     } catch (err) {
       return response.serverError(res, err.message, err);
@@ -495,6 +505,7 @@ class PatientController {
       story.paymentType = paymentType;
       story.payment_amount = payment_amount;
       story.payment_status = payment_amount >= servicesPrice;
+      story.status = story.payment_status ? "confirmed" : "unconfirmed";
       story.redirectStatus = false;
       story.order_number = order_number;
       await story.save({ session });
@@ -550,9 +561,6 @@ class PatientController {
         .find({ redirectStatus: true })
         .populate("patientId")
         .populate("doctorId");
-      if (allRedirectedPatients.length === 0) {
-        return response.notFound(res, "Yo'naltirilgan bemorlar topilmadi");
-      }
       return response.success(
         res,
         "Yo'naltirilgan bemorlar topildi",

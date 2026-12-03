@@ -4,8 +4,81 @@ const PatientModel = require("../model/patientModel");
 const Labaratory = require("../model/labaratoryModel");
 const RoomStoryModel = require("../model/roomStoryModel");
 const moment = require("moment");
+const mongoose = require("mongoose");
+const Expense = require("../model/expenseModel");
 
 class StoryController {
+  async deleteUnconfirmedAppointments(req, res) {
+    try {
+      const start = moment().startOf("day").toDate();
+      const end = moment().endOf("day").toDate();
+      const stories = await storyDB.find({
+        status: "unconfirmed",
+        view: false,
+        createdAt: { $gte: start, $lte: end },
+      }).select("_id");
+      const ids = stories.map((story) => story._id);
+      if (!ids.length) return response.success(res, "O‘chiriladigan uchrashuv yo‘q", { deletedCount: 0 });
+      const session = await mongoose.startSession();
+      try {
+        await session.withTransaction(async () => {
+          await Expense.deleteMany({ relevantId: { $in: ids } }).session(session);
+          await storyDB.deleteMany({ _id: { $in: ids } }).session(session);
+        });
+      } finally {
+        await session.endSession();
+      }
+      return response.success(res, "Tasdiqlanmagan uchrashuvlar o‘chirildi", { deletedCount: ids.length });
+    } catch (err) {
+      return response.serverError(res, err.message);
+    }
+  }
+
+  async deleteStory(req, res) {
+    if (!mongoose.isValidObjectId(req.params.id)) return response.error(res, "Story ID noto‘g‘ri");
+    try {
+      const session = await mongoose.startSession();
+      let story;
+      try {
+        await session.withTransaction(async () => {
+          story = await storyDB.findByIdAndDelete(req.params.id, { session });
+          if (story) await Expense.deleteMany({ relevantId: story._id }).session(session);
+        });
+      } finally {
+        await session.endSession();
+      }
+      if (!story) return response.notFound(res, "Story topilmadi");
+      return response.success(res, "Navbat o‘chirildi", story);
+    } catch (err) {
+      return response.serverError(res, err.message);
+    }
+  }
+
+  async updateStoryServices(req, res) {
+    if (!mongoose.isValidObjectId(req.params.id) || !Array.isArray(req.body) ||
+      req.body.some((item) => typeof item.name !== "string" || !Number.isFinite(item.price) || item.price < 0)) {
+      return response.error(res, "Xizmatlar noto‘g‘ri yuborildi");
+    }
+    try {
+      const amount = req.body.reduce((sum, item) => sum + item.price, 0);
+      const session = await mongoose.startSession();
+      let story;
+      try {
+        await session.withTransaction(async () => {
+          story = await storyDB.findByIdAndUpdate(req.params.id,
+            { services: req.body, payment_amount: amount },
+            { new: true, runValidators: true, session });
+          if (story) await Expense.updateMany({ relevantId: story._id }, { amount }).session(session);
+        });
+      } finally {
+        await session.endSession();
+      }
+      if (!story) return response.notFound(res, "Story topilmadi");
+      return response.success(res, "Xizmatlar yangilandi", story);
+    } catch (err) {
+      return response.serverError(res, err.message);
+    }
+  }
   async getStory(req, res) {
     try {
       let filter = {};
@@ -33,8 +106,6 @@ class StoryController {
         .sort({ createdAt: -1 })
         .populate("patientId")
         .populate("doctorId");
-
-      if (!stories.length) return response.notFound(res, "Bemorlar topilmadi");
 
       return response.success(res, "Success", stories);
     } catch (err) {
@@ -80,7 +151,6 @@ class StoryController {
         .sort({ createdAt: -1 })
         .populate("patientId")
         .populate("doctorId");
-      if (!stories.length) return response.notFound(res, "Bemorlar topilmadi");
       return response.success(res, "Bemor topildi", stories);
     } catch (err) {
       return response.serverError(res, err.message, err);
@@ -94,7 +164,6 @@ class StoryController {
         .sort({ createdAt: -1 })
         .populate("patientId")
         .populate("doctorId");
-      if (!stories.length) return response.notFound(res, "Bemorlar topilmadi");
       return response.success(res, "Bemor topildi", stories);
     } catch (err) {
       return response.serverError(res, err.message, err);
@@ -115,20 +184,38 @@ class StoryController {
 
   async getTodaysStory(req, res) {
     try {
-      const startOfDay = moment().startOf("day").toDate();
-      const endOfDay = moment().endOf("day").toDate();
+      const localDate = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Tashkent",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date());
+      const date = req.query.date || localDate;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !moment(date, "YYYY-MM-DD", true).isValid()) {
+        return response.badRequest(res, "Sana noto‘g‘ri formatda");
+      }
+      const startOfDay = new Date(`${date}T00:00:00+05:00`);
+      const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
+      const dateFilter = { createdAt: { $gte: startOfDay, $lt: endOfDay } };
+      const filter = { ...dateFilter };
+      if (req.query.view === "true") filter.view = true;
+      else if (req.query.view === "false") filter.view = false;
 
-      const stories = await storyDB
-        .find({
-          createdAt: { $gte: startOfDay, $lte: endOfDay },
-          view: false,
-        })
+      const [stories, all, korilgan, korilmagan] = await Promise.all([
+        storyDB
+        .find(filter)
         .sort({ createdAt: -1 })
         .populate("patientId")
-        .populate("doctorId");
+        .populate("doctorId"),
+        storyDB.countDocuments(dateFilter),
+        storyDB.countDocuments({ ...dateFilter, view: true }),
+        storyDB.countDocuments({ ...dateFilter, view: false }),
+      ]);
 
-      if (!stories.length) return response.notFound(res, "Bemorlar topilmadi");
-      return response.success(res, "Bemorlar topildi", stories);
+      return response.success(res, "Bemorlar ro‘yxati", {
+        stories,
+        counts: { all, korilgan, korilmagan },
+      });
     } catch (err) {
       return response.serverError(res, err.message, err);
     }
@@ -259,7 +346,7 @@ class StoryController {
         .sort({ startTime: -1 });
 
       const visitHistory = visitHistoryData.map((item) => ({
-        date: item.startTime.toISOString().split("T")[0],
+        date: item.startTime?.toISOString().split("T")[0] || item.createdAt?.toISOString().split("T")[0],
         diagnosis: item.sickname || "Nomaʼlum tashxis",
       }));
 
@@ -357,7 +444,7 @@ class StoryController {
       const files =
         req.files?.map((file) => ({
           filename: file.originalname,
-          url: file.path,
+          url: `/uploads/${file.filename}`,
         })) || [];
 
       // Update story with optimized fields
@@ -392,7 +479,25 @@ class StoryController {
 
   async getAllPatientsStory(req, res) {
     try {
-      const patients = await PatientModel.find().lean().exec();
+      const { searchTerm = "", filterStatus = "all", startDate, endDate } = req.query;
+      for (const date of [startDate, endDate].filter(Boolean)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !moment(date, "YYYY-MM-DD", true).isValid()) {
+          return res.status(400).json({ success: false, message: "Sana noto‘g‘ri formatda" });
+        }
+      }
+      const patientFilter = {};
+      if (searchTerm.trim()) {
+        const safe = searchTerm.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        patientFilter.$or = ["firstname", "lastname", "phone", "idNumber"].map((field) => ({
+          [field]: { $regex: safe, $options: "i" },
+        }));
+      }
+      if (startDate || endDate) {
+        patientFilter.createdAt = {};
+        if (startDate) patientFilter.createdAt.$gte = new Date(`${startDate}T00:00:00+05:00`);
+        if (endDate) patientFilter.createdAt.$lt = new Date(new Date(`${endDate}T00:00:00+05:00`).getTime() + 86400000);
+      }
+      const patients = await PatientModel.find(patientFilter).lean().exec();
       const patientIds = patients.map((patient) => patient._id);
 
       // Populate doctorId and patientId in stories
@@ -424,7 +529,7 @@ class StoryController {
       const storiesWithLab = stories.map((story) => ({
         ...story,
         laboratory: laboratoryResults.filter(
-          (lab) => lab.storyId._id.toString() === story._id.toString()
+          (lab) => lab.storyId?._id?.toString() === story._id.toString()
         ),
       }));
 
@@ -441,17 +546,30 @@ class StoryController {
       const result = patients.map((patient) => ({
         ...patient,
         stories: storiesWithLab.filter(
-          (story) => story.patientId._id.toString() === patient._id.toString()
+          (story) => story.patientId?._id?.toString() === patient._id.toString()
         ),
         roomStories: roomStories.filter(
           (roomStory) =>
-            roomStory.patientId._id.toString() === patient._id.toString()
+            roomStory.patientId?._id?.toString() === patient._id.toString()
         ),
       }));
 
+      const stats = {
+        total: result.length,
+        treating: result.filter((patient) => patient.treating).length,
+        debtors: result.filter((patient) => patient.debtor).length,
+        completed: result.filter((patient) => !patient.treating).length,
+      };
+      const filtered = result.filter((patient) => {
+        if (filterStatus === "treating") return patient.treating;
+        if (filterStatus === "debtor") return patient.debtor;
+        if (filterStatus === "completed") return !patient.treating;
+        return true;
+      });
       return res.status(200).json({
         success: true,
-        data: result,
+        data: filtered,
+        stats,
       });
     } catch (error) {
       return res.status(500).json({

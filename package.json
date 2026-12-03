@@ -7,7 +7,10 @@
     "node": "18.x"
   },
   "scripts": {
-    "start": "nodemon index.js"
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "seed": "node scripts/seedDirector.js",
+    "check:api": "node scripts/checkApiResponses.js"
   },
   "author": "bahromjon",
   "license": "ISC",

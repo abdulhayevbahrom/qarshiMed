@@ -119,7 +119,7 @@ const patientValidation = (req, res, next) => {
     const validate = ajv.compile(schema);
     const valid = validate(req.body);
     if (!valid) {
-        return response.error(res, 400, validate.errors[0].message);
+        return response.error(res, validate.errors[0].message);
     }
 
     next();

@@ -31,27 +31,18 @@ class AdminController {
 
       // Aggregation pipeline
       const result = await adminsDB.aggregate([
-        // Match doctors with a valid servicesId
+        // Qabulxona barcha doktorlarni ko‘rsin, xizmatlar doctorId orqali bog‘lanadi.
         {
           $match: {
             role: "doctor",
-            servicesId: { $ne: null }, // Exclude admins without servicesId
           },
         },
-        // Lookup Services collection to get services array
         {
           $lookup: {
-            from: "services", // Collection name (lowercase, as MongoDB stores it)
-            localField: "servicesId",
-            foreignField: "_id",
+            from: "services",
+            localField: "_id",
+            foreignField: "doctorId",
             as: "serviceDetails",
-          },
-        },
-        // Unwind serviceDetails to include services array
-        {
-          $unwind: {
-            path: "$serviceDetails",
-            preserveNullAndEmptyArrays: false, // Exclude if no matching service
           },
         },
         // Lookup stories for today's queue
@@ -85,14 +76,17 @@ class AdminController {
             specialization: 1,
             // admission_price: 1, // Uncomment if needed
             todayQueue: { $size: "$todayStories" },
-            services: "$serviceDetails.services", // Include services array
+            services: {
+              $reduce: {
+                input: "$serviceDetails.services",
+                initialValue: [],
+                in: { $concatArrays: ["$$value", "$$this"] },
+              },
+            },
           },
         },
       ]);
 
-      if (!result.length) {
-        return response.notFound(res, "Adminlar topilmadi");
-      }
       response.success(res, "Barcha adminlar", result);
     } catch (err) {
       response.serverError(res, err.message, err);

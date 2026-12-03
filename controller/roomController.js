@@ -46,7 +46,6 @@ class RoomController {
           path: "capacity",
           populate: [{ path: "patientId" }, { path: "doctorId" }],
         });
-      if (!rooms.length) return response.notFound(res, "Xonalar topilmadi");
       return response.success(res, "Xonalar ro'yxati", rooms);
     } catch (err) {
       return response.serverError(res, err.message, err);
@@ -334,10 +333,6 @@ class RoomController {
         .populate({ path: "doctorId", model: "Admins" })
         .populate({ path: "storiesId", model: "stories" })
         .sort({ createdAt: -1 });
-
-      if (!stories.length) {
-        return response.notFound(res, "Room story topilmadi");
-      }
 
       return response.success(res, "Room storylar ro'yxati", stories);
     } catch (err) {

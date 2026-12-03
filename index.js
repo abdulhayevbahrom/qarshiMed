@@ -6,40 +6,54 @@ const PORT = process.env.PORT || 8040;
 const notfound = require("./middleware/notfound.middleware");
 const router = require("./routes/router");
 const authMiddleware = require("./middleware/AuthMiddleware");
+const authorize = require("./middleware/authorize");
 const { createServer } = require("node:http");
+const path = require("node:path");
+const fs = require("node:fs");
 
 const soket = require("./socket");
 
 const AttendanceController = require("./controller/attendanceController");
 
 const app = express();
+fs.mkdirSync(path.join(__dirname, "uploads"), { recursive: true });
 const server = createServer(app);
 const io = require("./middleware/socket.header")(server);
 
 app.use(express.urlencoded({ extended: true }));
-app.use(express.json());
+app.use(express.json({ limit: "2mb" }));
 
 // CORS sozlamalari
 const corsOptions = {
-  origin: "*",
+  origin: process.env.FRONTEND_ORIGIN || "http://localhost:3000",
   methods: ["GET", "POST", "PUT", "DELETE", "PATCH"],
   credentials: true,
 };
 app.use(cors(corsOptions));
 
-(async () => {
-  await connectDB();
-})();
 
 // Socket.IO sozlamalari
 app.set("socket", io);
 soket.connect(io);
 
-app.use("/uploads", express.static("uploads"));
+app.use("/uploads", authMiddleware, express.static(path.join(__dirname, "uploads")));
 app.use("/check-in/:idCardNumber", AttendanceController.checkIn);
-app.use("/api", authMiddleware, router); // Routerlarni ulash
+app.use("/api", authMiddleware, authorize, (req, res, next) => {
+  if (req.method !== "GET" && req.path !== "/admin/login") {
+    res.on("finish", () => {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        io.emit("data_changed", { method: req.method, path: req.path });
+      }
+    });
+  }
+  next();
+}, router);
 app.get("/", (req, res) => res.send("Salom dunyo")); // Bosh sahifa
 app.use(notfound); // 404 middleware
 
 // Serverni ishga tushirish
-server.listen(PORT, () => console.log(`http://localhost:${PORT}`));
+connectDB().then(() => {
+  server.listen(PORT, () => console.log(`http://localhost:${PORT}`));
+}).catch(() => {
+  process.exitCode = 1;
+});

@@ -70,7 +70,7 @@ class ServicesController {
     async addService(req, res) {
         try {
             const { name, price } = req.body;
-            if (!name || !price) {
+            if (!name || !Number.isFinite(Number(price)) || Number(price) < 0) {
                 return response.error(res, "Xizmat nomi va narxi kiritilishi shart");
             }
 
@@ -90,9 +90,9 @@ class ServicesController {
     // DELETE - Xizmatlar arrayidan xizmat o'chirish
     async deleteService(req, res) {
         try {
-            const { serviceId } = req.body;
-            if (!serviceId) {
-                return response.error(res, "O'chiriladigan xizmat ID si kiritilishi shart");
+            const { itemName } = req.body;
+            if (!itemName) {
+                return response.error(res, "O'chiriladigan xizmat nomi kiritilishi shart");
             }
 
             const service = await Services.findById(req.params.id);
@@ -100,7 +100,7 @@ class ServicesController {
                 return response.notFound(res, "Xizmat topilmadi");
             }
 
-            const serviceIndex = service.services.findIndex(s => s._id.toString() === serviceId);
+            const serviceIndex = service.services.findIndex(s => s.name === itemName);
             if (serviceIndex === -1) {
                 return response.notFound(res, "Xizmat ro'yxatda topilmadi");
             }

@@ -10,28 +10,43 @@ class RoomServicesController {
     const session = await mongoose.startSession();
     session.startTransaction();
     try {
-      const { roomStoryId } = req.body;
+      const { roomStoryId, patientId, services } = req.body;
+      if (!mongoose.isValidObjectId(patientId) || (roomStoryId && !mongoose.isValidObjectId(roomStoryId)) || !Array.isArray(services)) {
+        await session.abortTransaction();
+        session.endSession();
+        return response.badRequest(res, "Bemor yoki xizmatlar noto‘g‘ri yuborildi");
+      }
 
-      const newAssignment = await ChoosedRoomServices.create([req.body], {
-        session,
-      });
+      let assignment = await ChoosedRoomServices.findOne({
+        patientId,
+        roomStoryId: roomStoryId || null,
+      }).session(session);
+      if (assignment) {
+        assignment.services = services;
+        await assignment.save({ session });
+      } else {
+        const created = await ChoosedRoomServices.create([req.body], { session });
+        assignment = created[0];
+      }
 
-      if (!newAssignment || !newAssignment[0]) {
+      if (!assignment) {
         await session.abortTransaction();
         session.endSession();
         return response.notFound(res, "Muolajalar biriktirilmadi");
       }
 
-      await roomStoryModel.findByIdAndUpdate(
-        roomStoryId,
-        { choosedRoomServices: newAssignment[0]._id },
-        { session }
-      );
+      if (roomStoryId) {
+        await roomStoryModel.findByIdAndUpdate(
+          roomStoryId,
+          { choosedRoomServices: assignment._id },
+          { session }
+        );
+      }
 
       await session.commitTransaction();
       session.endSession();
 
-      return response.success(res, "Muolajalar biriktirildi", newAssignment[0]);
+      return response.success(res, "Muolajalar biriktirildi", assignment);
     } catch (err) {
       await session.abortTransaction();
       session.endSession();
@@ -68,7 +83,7 @@ class RoomServicesController {
 
       return response.success(res, "Bemor muolajalari", data);
     } catch (err) {
-      logger.error("Error fetching patient services:", err);
+      console.error("Error fetching patient services:", err);
       return response.serverError(res, err.message, err);
     }
   }
@@ -275,10 +290,6 @@ class RoomServicesController {
         })
         .populate("services.serviceId", "name")
         .populate("services.dailyTracking.workerId", "firstName lastName role");
-
-      if (!patients.length) {
-        return response.notFound(res, "Bemorlar topilmadi");
-      }
 
       return response.success(res, "Bemorlar olinadi", patients);
     } catch (err) {

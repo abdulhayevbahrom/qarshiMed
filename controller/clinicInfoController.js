@@ -32,8 +32,7 @@ class ClinicInfoController {
   async getClinicInfo(req, res) {
     try {
       const clinics = await ClinicInfo.find();
-      if (!clinics.length) return response.notFound(res, "Klinika topilmadi");
-      return response.success(res, "Success", clinics[0]);
+      return response.success(res, "Success", clinics[0] || null);
     } catch (err) {
       return response.serverError(res, err.message, err);
     }
