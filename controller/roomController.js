@@ -245,6 +245,15 @@ class RoomController {
         return response.error(res, "Xonada bo'sh joy yo'q");
       }
 
+      const emptyBedIndex = room.beds.findIndex(
+        (bed) => bed.status === "bo'sh" || bed.status === "toza"
+      );
+      if (emptyBedIndex === -1) {
+        await session.abortTransaction();
+        session.endSession();
+        return response.error(res, "Xonada bo'sh karavot yo'q");
+      }
+
       // Create paidDays array
       const paidDays = [];
       const today = moment();
@@ -276,10 +285,6 @@ class RoomController {
 
       // Add roomStory._id to room capacity
       room.capacity.push(roomStory._id);
-
-      const emptyBedIndex = room.beds.findIndex(
-        (bed) => bed.status === "bo'sh" || bed.status === "toza"
-      );
 
       // Joyni band qilish
       room.beds[emptyBedIndex].status = "band";
