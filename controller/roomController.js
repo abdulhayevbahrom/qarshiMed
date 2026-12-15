@@ -223,18 +223,17 @@ class RoomController {
         return response.error(res, "Doktor topilmadi");
       }
 
-      // Check if patient is already in another active room
-      const existsInOtherRoomStory = await RoomStory.findOne({
+      // Bir bemor bir vaqtning o'zida faqat bitta faol xonada bo'lishi mumkin.
+      const existingRoomStory = await RoomStory.findOne({
         patientId,
         active: true,
-        roomId: { $ne: req.params.id },
       }).session(session);
-      if (existsInOtherRoomStory) {
+      if (existingRoomStory) {
         await session.abortTransaction();
         session.endSession();
         return response.error(
           res,
-          `Bu bemor boshqa xonada faol: ${existsInOtherRoomStory.roomId}`
+          "Bu bemor allaqachon faol xonaga joylashtirilgan"
         );
       }
 
