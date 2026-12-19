@@ -12,6 +12,8 @@ const storySchema = new Schema(
       ref: "Admins",
       required: true,
     },
+    scheduledAt: { type: Date },
+    source: { type: String, enum: ["telegram"] },
     paymentType: {
       type: String,
       enum: ["karta", "naqt"],

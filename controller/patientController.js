@@ -492,13 +492,15 @@ class PatientController {
       const tomorrow = new Date(today);
       tomorrow.setDate(today.getDate() + 1);
 
-      const count = await storyDB
-        .countDocuments({
-          doctorId: story.doctorId._id,
-          view: false,
-          createdAt: { $gte: today, $lt: tomorrow },
-        })
-        .session(session);
+      const queueFilter = story.source === "telegram" && story.scheduledAt
+        ? {
+            doctorId: story.doctorId._id,
+            _id: { $ne: story._id },
+            view: false,
+            scheduledAt: { $gte: story.scheduledAt, $lt: new Date(story.scheduledAt.getTime() + 86400000) },
+          }
+        : { doctorId: story.doctorId._id, view: false, createdAt: { $gte: today, $lt: tomorrow } };
+      const count = await storyDB.countDocuments(queueFilter).session(session);
       const order_number = count + 1;
 
       // Storyni yangilash

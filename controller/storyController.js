@@ -15,7 +15,10 @@ class StoryController {
       const stories = await storyDB.find({
         status: "unconfirmed",
         view: false,
-        createdAt: { $gte: start, $lte: end },
+        $or: [
+          { scheduledAt: { $gte: start, $lte: end } },
+          { scheduledAt: { $exists: false }, createdAt: { $gte: start, $lte: end } },
+        ],
       }).select("_id");
       const ids = stories.map((story) => story._id);
       if (!ids.length) return response.success(res, "O‘chiriladigan uchrashuv yo‘q", { deletedCount: 0 });
@@ -196,7 +199,11 @@ class StoryController {
       }
       const startOfDay = new Date(`${date}T00:00:00+05:00`);
       const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
-      const dateFilter = { createdAt: { $gte: startOfDay, $lt: endOfDay } };
+      const range = { $gte: startOfDay, $lt: endOfDay };
+      const dateFilter = { $or: [
+        { scheduledAt: range },
+        { scheduledAt: { $exists: false }, createdAt: range },
+      ] };
       const filter = { ...dateFilter };
       if (req.query.view === "true") filter.view = true;
       else if (req.query.view === "false") filter.view = false;

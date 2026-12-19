@@ -1,4 +1,4 @@
-require("dotenv").config();
+require("dotenv").config({ path: require("node:path").join(__dirname, ".env") });
 const express = require("express");
 const connectDB = require("./config/dbConfig"); // yoki ./utils/connect
 const cors = require("cors");
@@ -54,7 +54,11 @@ app.use(notfound); // 404 middleware
 
 // Serverni ishga tushirish
 connectDB().then(() => {
-  server.listen(PORT, () => console.log(`http://localhost:${PORT}`));
+  server.listen(PORT, () => {
+    console.log(`http://localhost:${PORT}`);
+    const stopBot = require("./bot").startBot(io);
+    server.once("close", stopBot);
+  });
 }).catch(() => {
   process.exitCode = 1;
 });
