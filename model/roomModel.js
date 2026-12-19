@@ -81,6 +81,7 @@ const roomSchema = new mongoose.Schema(
             enum: ["bo'sh", "band", "toza emas", "toza"],
             default: "bo'sh",
           },
+          roomStoryId: { type: mongoose.Schema.Types.ObjectId, ref: "RoomStory" },
           comment: {
             type: String,
             default: "",

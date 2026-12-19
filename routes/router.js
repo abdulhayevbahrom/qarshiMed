@@ -80,6 +80,7 @@ router.put(
  * Admin Routes
  * ============================
  */
+router.post("/cleaner/telegram-link/:id", require("../services/roomCleaning").issueLink);
 router.post("/admin/login", adminController.login);
 router.get("/admin/all", adminController.getAdmins);
 router.get("/admin/for_reception", adminController.getAdminsForReception);

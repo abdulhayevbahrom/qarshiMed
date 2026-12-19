@@ -123,25 +123,34 @@ class RoomController {
         });
       }
 
-      // Update only isCleaned field
-      const updatedRoom = await Room.findByIdAndUpdate(
-        id,
-        { isCleaned },
-        { new: true, runValidators: true }
-      ).select("isCleaned roomNumber name");
-
-      if (!updatedRoom) {
-        return res.status(404).json({
-          success: false,
-          message: "Room not found",
+      const session = await mongoose.startSession();
+      let updatedRoom;
+      try {
+        await session.withTransaction(async () => {
+          updatedRoom = await Room.findById(id).session(session);
+          if (!updatedRoom) return;
+          updatedRoom.isCleaned = isCleaned;
+          if (isCleaned) {
+            const ids = [];
+            for (const bed of updatedRoom.beds) {
+              if (bed.status !== "toza emas") continue;
+              if (bed.roomStoryId) ids.push(bed.roomStoryId);
+              bed.status = "toza";
+              bed.roomStoryId = undefined;
+            }
+            if (ids.length) await RoomStory.updateMany(
+              { _id: { $in: ids }, cleaningState: "pending" },
+              { cleaningState: "done", cleanedAt: new Date(), cleanedBy: req.admin?._id },
+              { session }
+            );
+          }
+          await updatedRoom.save({ session });
         });
+      } finally {
+        await session.endSession();
       }
-
-      return res.status(200).json({
-        success: true,
-        message: "Room clean status updated successfully",
-        data: updatedRoom,
-      });
+      if (!updatedRoom) return res.status(404).json({ success: false, message: "Room not found" });
+      return res.status(200).json({ success: true, message: "Room clean status updated successfully", data: updatedRoom });
     } catch (error) {
       return res.status(500).json({
         success: false,
@@ -270,6 +279,7 @@ class RoomController {
         [
           {
             patientId,
+            bedId: room.beds[emptyBedIndex]._id,
             roomId: room._id,
             doctorId,
             startDay: today.format("DD.MM.YYYY HH:mm"),
@@ -287,6 +297,7 @@ class RoomController {
 
       // Joyni band qilish
       room.beds[emptyBedIndex].status = "band";
+      room.beds[emptyBedIndex].roomStoryId = roomStory._id;
 
       await room.save({ session });
 
@@ -387,16 +398,25 @@ class RoomController {
 
       activeStory.active = false;
       activeStory.endDay = require("moment")().format("DD.MM.YYYY HH:mm");
-      await activeStory.save({ session });
-
       // Bemorni xonadan o‘chiramiz
       room.capacity = room.capacity.filter((id) => id.toString() !== patientId);
 
-      // Beds arrayida "toza" yoki "bo'sh" statusli joyni topib, "toza emas" qilamiz
-      const bedToUpdate = room.beds.find((bed) => bed.status === "band");
-      if (bedToUpdate) {
-        bedToUpdate.status = "toza emas";
+      // Yangi yozuvlarda joy ID orqali aniqlanadi. Eski yozuvlar uchun
+      // biriktirilmagan band joydan foydalaniladi.
+      let bedToUpdate = room.beds.find(bed => String(bed._id) === String(activeStory.bedId));
+      if (!bedToUpdate) {
+        bedToUpdate = room.beds.find(bed => String(bed.roomStoryId) === String(activeStory._id))
+          || room.beds.find(bed => bed.status === "band" && !bed.roomStoryId);
       }
+      if (!bedToUpdate || bedToUpdate.status !== "band") {
+        throw new Error("Bemorning band joyi topilmadi");
+      }
+      bedToUpdate.status = "toza emas";
+      bedToUpdate.roomStoryId = activeStory._id;
+      activeStory.bedId = bedToUpdate._id;
+      activeStory.cleaningState = "pending";
+      await activeStory.save({ session });
+      room.isCleaned = false;
 
       await room.save({ session });
 

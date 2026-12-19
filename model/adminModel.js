@@ -68,6 +68,9 @@ const AdminSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "Services",
     },
+    telegramChatId: { type: String, select: false },
+    telegramLinkHash: { type: String, select: false },
+    telegramLinkExpires: { type: Date, select: false },
     // for attendance
     idCardNumber: {
       type: String,

@@ -37,6 +37,11 @@ const roomStorySchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "stories",
     },
+    bedId: { type: mongoose.Schema.Types.ObjectId },
+    cleaningState: { type: String, enum: ["pending", "done"] },
+    cleaningNotifiedTo: { type: String },
+    cleanedAt: { type: Date },
+    cleanedBy: { type: mongoose.Schema.Types.ObjectId, ref: "Admins" },
     active: { type: Boolean, default: true },
     choosedRoomServices: {
       type: mongoose.Schema.Types.ObjectId,
